@@ -20,9 +20,12 @@ import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions;
 import com.google.mlkit.vision.codescanner.GmsBarcodeScanning;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.io.BufferedReader;
+import java.io.InputStreamReader;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.Set;
+import org.json.JSONObject;
 
 public class SettingsActivity extends Activity {
     private EditText address;
@@ -253,6 +256,7 @@ public class SettingsActivity extends Activity {
         button.setText("Wird geprüft …");
         new Thread(() -> {
             boolean okay = false;
+            String details = "Server nicht erreichbar";
             HttpURLConnection connection = null;
             try {
                 URL health = new URL(uri.toString().replaceAll("/$", "") + "/health?ready=1");
@@ -261,17 +265,32 @@ public class SettingsActivity extends Activity {
                 connection.setReadTimeout(5000);
                 connection.setInstanceFollowRedirects(false);
                 okay = connection.getResponseCode() == 200;
-            } catch (Exception ignored) {
+                if (okay) {
+                    StringBuilder body = new StringBuilder();
+                    try (BufferedReader reader = new BufferedReader(new InputStreamReader(connection.getInputStream()))) {
+                        String line;
+                        while ((line = reader.readLine()) != null && body.length() < 32768) body.append(line);
+                    }
+                    JSONObject status = new JSONObject(body.toString());
+                    String version = status.optString("version", "unbekannt");
+                    details = "Server erreichbar\nVersion: " + version + "\nVerbindung: "
+                        + ("https".equalsIgnoreCase(uri.getScheme()) ? "HTTPS geschützt" : "HTTP im lokalen Netzwerk");
+                }
+            } catch (Exception error) {
                 okay = false;
+                details = "Server nicht erreichbar. Prüfe Adresse, WLAN und ob der Server läuft.";
             } finally {
                 if (connection != null) connection.disconnect();
             }
             boolean result = okay;
+            String resultDetails = details;
             runOnUiThread(() -> {
                 button.setEnabled(true);
                 button.setText("Verbindung testen");
-                Toast.makeText(this, result ? "Server ist erreichbar" : "Server nicht erreichbar",
-                    Toast.LENGTH_LONG).show();
+                new AlertDialog.Builder(this)
+                    .setTitle(result ? "Verbindung erfolgreich" : "Verbindung fehlgeschlagen")
+                    .setMessage(resultDetails)
+                    .setPositiveButton("OK", null).show();
             });
         }).start();
     }

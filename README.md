@@ -2,6 +2,8 @@
 
 Android-App für einen selbst betriebenen Foto-Upload-Server. Beim ersten Start die eigene Serveradresse eingeben. Alben, Upload, Galerie und Verwaltung werden vom eigenen Server geladen.
 
+Aktuelle Version: **1.11.0** (`versionCode 16`).
+
 **[Aktuelle APK herunterladen](https://github.com/ThomS263/foto-upload-android/releases/latest/download/foto-upload-android.apk)** · [Foto-Upload-Server und CasaOS-Installation](https://github.com/ThomS263/foto-upload)
 
 ## Oberfläche
@@ -26,6 +28,12 @@ Das Repository klonen und in Android Studio als Projekt öffnen. Android SDK Pla
 git clone https://github.com/ThomS263/foto-upload-android.git
 cd foto-upload-android
 ./gradlew assembleDebug
+```
+
+Vor einem Release führt derselbe Prüfpfad wie in GitHub Actions zusätzlich Unit-Tests und Android Lint aus:
+
+```bash
+./gradlew testDebugUnitTest lintDebug assembleDebug
 ```
 
 Die Debug-APK liegt unter `app/build/outputs/apk/debug/`. Auf einem echten Gerät muss die eingegebene Serveradresse erreichbar sein. Zum Testen auf dem Android-Emulator verweist `http://10.0.2.2:8080` auf einen lokalen Server des Entwicklungsrechners.

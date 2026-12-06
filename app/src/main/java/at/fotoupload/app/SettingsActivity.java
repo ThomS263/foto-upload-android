@@ -155,7 +155,7 @@ public class SettingsActivity extends Activity {
         Uri uri = validAddress(value);
         if (uri == null) return;
         if ("http".equalsIgnoreCase(uri.getScheme())) {
-            if (!MainActivity.isPrivateHttpHost(uri.getHost())) {
+            if (!HostPolicy.isPrivateHttpHost(uri.getHost())) {
                 new AlertDialog.Builder(this).setTitle("HTTPS erforderlich")
                     .setMessage("Eine öffentliche Serveradresse darf nur über HTTPS verwendet werden. HTTP ist auf lokale und Tailscale-Adressen beschränkt.")
                     .setPositiveButton("Verstanden", null).show();

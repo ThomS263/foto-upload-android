@@ -14,9 +14,9 @@ public class UploadService extends Service {
 
     @Override public void onCreate() {
         super.onCreate();
-        NotificationChannel channel = new NotificationChannel(CHANNEL, "Foto-Uploads",
+        NotificationChannel channel = new NotificationChannel(CHANNEL, getString(R.string.upload_channel),
             NotificationManager.IMPORTANCE_LOW);
-        channel.setDescription("Zeigt laufende und abgeschlossene Foto-Uploads an.");
+        channel.setDescription(getString(R.string.upload_channel_description));
         getSystemService(NotificationManager.class).createNotificationChannel(channel);
     }
 
@@ -26,15 +26,16 @@ public class UploadService extends Service {
         int done = intent == null ? 0 : intent.getIntExtra("done", 0);
         int total = intent == null ? 0 : intent.getIntExtra("total", 0);
         if (active) {
-            String text = total > 0 ? done + " von " + total + " gespeichert · " + count + " aktiv"
-                : count == 1 ? "Eine Datei wird gespeichert." : count + " Dateien werden gespeichert.";
-            startForeground(ACTIVE, notification("Upload läuft", text, true));
+            String text = total > 0 ? getString(R.string.upload_progress_detail, done, total, count)
+                : count == 1 ? getString(R.string.one_file_uploading) : getString(R.string.many_files_uploading, count);
+            startForeground(ACTIVE, notification(getString(R.string.upload_running), text, true));
             return START_STICKY;
         }
         stopForeground(STOP_FOREGROUND_REMOVE);
         getSystemService(NotificationManager.class).notify(ACTIVE + 1,
-            notification("Upload abgeschlossen", total > 0 ? done + " von " + total
-                + " Dateien wurden gespeichert." : "Alle ausgewählten Dateien wurden gespeichert.", false));
+            notification(getString(R.string.upload_finished), total > 0
+                ? getString(R.string.upload_finished_count, done, total)
+                : getString(R.string.all_files_saved), false));
         stopSelf();
         return START_NOT_STICKY;
     }

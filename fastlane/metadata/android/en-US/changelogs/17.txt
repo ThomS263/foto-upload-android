@@ -1,0 +1,4 @@
+Native offline queue for shared photos and videos
+Background uploads resume automatically when connected
+Complete German and English interface
+TalkBack labels and new queue navigation

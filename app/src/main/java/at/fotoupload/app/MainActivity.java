@@ -1,6 +1,7 @@
 package at.fotoupload.app;
 
 import android.app.Activity;
+import android.annotation.SuppressLint;
 import android.app.DownloadManager;
 import android.app.AlertDialog;
 import android.content.Context;
@@ -25,9 +26,13 @@ import android.widget.LinearLayout;
 import android.widget.Button;
 import android.widget.FrameLayout;
 import android.widget.TextView;
+import android.widget.EditText;
+import android.text.InputType;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.Toast;
+import android.util.Log;
+import androidx.core.view.ViewCompat;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.Set;
@@ -35,6 +40,7 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
+import java.util.List;
 import org.json.JSONObject;
 import org.json.JSONArray;
 import org.json.JSONTokener;
@@ -54,6 +60,7 @@ public class MainActivity extends Activity {
     private Uri[] sharedFiles;
     private boolean sharedAlbumPicker;
 
+    @SuppressLint("SetJavaScriptEnabled")
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         LinearLayout layout = new LinearLayout(this);
@@ -67,15 +74,18 @@ public class MainActivity extends Activity {
         getWindow().setNavigationBarColor(Color.rgb(23, 60, 52));
         LinearLayout navigation = new LinearLayout(this);
         navigation.setOrientation(LinearLayout.HORIZONTAL);
-        Button home = navButton("⌂\nStart");
+        Button home = navButton(R.string.nav_home, "⌂");
         home.setOnClickListener(view -> { if (server != null) browser.loadUrl(server.toString()); });
         home.setOnLongClickListener(view -> { showServerPicker(); return true; });
-        Button refresh = navButton("↻\nNeu laden");
+        Button refresh = navButton(R.string.nav_refresh, "↻");
         refresh.setOnClickListener(view -> browser.reload());
-        Button settings = navButton("⚙\nEinstellungen");
+        Button settings = navButton(R.string.nav_settings, "⚙");
         settings.setOnClickListener(view -> editSettings());
+        Button queue = navButton(R.string.nav_queue, "⇧");
+        queue.setOnClickListener(view -> showQueue());
         navigation.addView(home, new LinearLayout.LayoutParams(0, -1, 1));
         navigation.addView(refresh, new LinearLayout.LayoutParams(0, -1, 1));
+        navigation.addView(queue, new LinearLayout.LayoutParams(0, -1, 1));
         navigation.addView(settings, new LinearLayout.LayoutParams(0, -1, 1));
         FrameLayout content = new FrameLayout(this);
         browser = new WebView(this);
@@ -145,7 +155,7 @@ public class MainActivity extends Activity {
                     Uri[] selected = sharedFiles;
                     sharedFiles = null;
                     callback.onReceiveValue(selected);
-                    Toast.makeText(MainActivity.this, "Geteilte Dateien werden hochgeladen", Toast.LENGTH_SHORT).show();
+                    Toast.makeText(MainActivity.this, R.string.shared_uploading, Toast.LENGTH_SHORT).show();
                     return true;
                 }
                 fileCallback = callback;
@@ -178,19 +188,19 @@ public class MainActivity extends Activity {
             if (cookie != null) request.addRequestHeader("Cookie", cookie);
             request.addRequestHeader("User-Agent", agent);
             request.setMimeType(mime);
-            request.setTitle("Foto-Upload");
+            request.setTitle(getString(R.string.app_name));
             request.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
             request.setDestinationInExternalPublicDir(android.os.Environment.DIRECTORY_DOWNLOADS,
                 android.webkit.URLUtil.guessFileName(url, disposition, mime));
             ((DownloadManager) getSystemService(Context.DOWNLOAD_SERVICE)).enqueue(request);
-            Toast.makeText(this, "Download gestartet", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, R.string.download_started, Toast.LENGTH_SHORT).show();
         });
         migratePreferences();
-        receiveSharedFiles(getIntent());
         String saved = getSharedPreferences(PREFERENCES, MODE_PRIVATE).getString(SERVER_KEY, "");
+        if (!saved.isEmpty()) server = Uri.parse(saved);
+        receiveSharedFiles(getIntent());
         if (saved.isEmpty()) editSettings();
         else {
-            server = Uri.parse(saved);
             if (state == null || browser.restoreState(state) == null) browser.loadUrl(saved);
         }
         if (BuildConfig.ALLOW_SIDELOAD_UPDATES) checkForUpdate();
@@ -204,9 +214,11 @@ public class MainActivity extends Activity {
         return Math.round(value * getResources().getDisplayMetrics().density);
     }
 
-    private Button navButton(String label) {
+    private Button navButton(int labelId, String icon) {
         Button button = new Button(this);
-        button.setText(label);
+        String label = getString(labelId);
+        button.setText(getString(R.string.nav_format, icon, label));
+        button.setContentDescription(label);
         button.setAllCaps(false);
         button.setTextSize(10);
         button.setLines(2);
@@ -234,11 +246,11 @@ public class MainActivity extends Activity {
                 String latest = new JSONObject(body.toString()).optString("tag_name", "").replaceFirst("^v", "");
                 if (!newer(latest, installed)) return;
                 runOnUiThread(() -> new AlertDialog.Builder(this)
-                    .setTitle("App-Update verfügbar")
-                    .setMessage("Version " + latest + " kann jetzt von GitHub installiert werden.")
-                    .setPositiveButton("APK herunterladen", (dialog, which) -> startActivity(new Intent(
+                    .setTitle(R.string.update_title)
+                    .setMessage(getString(R.string.update_message, latest))
+                    .setPositiveButton(R.string.download_apk, (dialog, which) -> startActivity(new Intent(
                         Intent.ACTION_VIEW, Uri.parse("https://github.com/ThomS263/foto-upload-android/releases/latest"))))
-                    .setNegativeButton("Später", null).show());
+                    .setNegativeButton(R.string.later, null).show());
             } catch (Exception ignored) {
                 // Updates are optional; the app remains usable without GitHub.
             } finally {
@@ -292,7 +304,7 @@ public class MainActivity extends Activity {
             .getStringSet("servers", new LinkedHashSet<>()));
         if (server != null) known.add(server.toString());
         if (known.size() < 2) {
-            Toast.makeText(this, "Weitere Server kannst du in den Einstellungen speichern.", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, R.string.more_servers, Toast.LENGTH_SHORT).show();
             editSettings();
             return;
         }
@@ -303,8 +315,8 @@ public class MainActivity extends Activity {
                 .getString("profile:" + urls.get(index), "");
             labels[index] = name.isEmpty() ? urls.get(index) : name + "\n" + urls.get(index);
         }
-        new AlertDialog.Builder(this).setTitle("Server wechseln").setItems(labels,
-            (dialog, which) -> openServer(urls.get(which))).setNegativeButton("Abbrechen", null).show();
+        new AlertDialog.Builder(this).setTitle(R.string.switch_server).setItems(labels,
+            (dialog, which) -> openServer(urls.get(which))).setNegativeButton(R.string.cancel, null).show();
     }
 
     @Override protected void onNewIntent(Intent intent) {
@@ -336,14 +348,110 @@ public class MainActivity extends Activity {
             }
         }
         if (!uris.isEmpty()) {
-            sharedFiles = uris.toArray(new Uri[0]);
-            sharedAlbumPicker = true;
-            if (server != null) browser.loadUrl(server.toString());
-            Toast.makeText(this, "Wähle gleich das Zielalbum aus.", Toast.LENGTH_LONG).show();
+            Uri[] selected = uris.toArray(new Uri[0]);
+            if (server != null) startNativeShare(selected);
+            else {
+                sharedFiles = selected;
+                sharedAlbumPicker = true;
+                editSettings();
+            }
             if ((intent.getClipData() != null && intent.getClipData().getItemCount() > 500)) {
-                Toast.makeText(this, "Es werden höchstens 500 Dateien gleichzeitig übernommen.", Toast.LENGTH_LONG).show();
+                Toast.makeText(this, R.string.too_many_files, Toast.LENGTH_LONG).show();
             }
         }
+    }
+
+    private void startNativeShare(Uri[] selected) {
+        Toast.makeText(this, getString(R.string.queue_preparing), Toast.LENGTH_SHORT).show();
+        new Thread(() -> {
+            List<NativeQueue.StagedFile> staged = null;
+            HttpURLConnection connection = null;
+            try {
+                NativeQueue queue = new NativeQueue(this);
+                staged = queue.stage(selected);
+                connection = (HttpURLConnection) new URL(server.toString().replaceAll("/$", "") + "/api/albums").openConnection();
+                connection.setConnectTimeout(10_000); connection.setReadTimeout(10_000);
+                if (connection.getResponseCode() != 200) throw new java.io.IOException("album api");
+                StringBuilder body = new StringBuilder();
+                try (BufferedReader reader = new BufferedReader(new InputStreamReader(connection.getInputStream()))) {
+                    String line; while ((line = reader.readLine()) != null && body.length() < 256_000) body.append(line);
+                }
+                JSONArray albums = new JSONObject(body.toString()).getJSONArray("albums");
+                if (albums.length() == 0) throw new IllegalStateException("no albums");
+                List<NativeQueue.StagedFile> ready = staged;
+                runOnUiThread(() -> chooseNativeAlbum(albums, ready));
+            } catch (Exception error) {
+                Log.w("FotoUploadQueue", "Native album selection failed", error);
+                if (staged != null) for (NativeQueue.StagedFile file : staged) file.file.delete();
+                runOnUiThread(() -> {
+                    sharedFiles = selected;
+                    sharedAlbumPicker = true;
+                    browser.loadUrl(server.toString());
+                    Toast.makeText(this, getString(R.string.queue_fallback_web), Toast.LENGTH_LONG).show();
+                });
+            } finally { if (connection != null) connection.disconnect(); }
+        }).start();
+    }
+
+    private void chooseNativeAlbum(JSONArray albums, List<NativeQueue.StagedFile> staged) {
+        String[] names = new String[albums.length()];
+        for (int index = 0; index < names.length; index++) {
+            names[index] = albums.optJSONObject(index).optString("title", getString(R.string.album));
+        }
+        new AlertDialog.Builder(this).setTitle(R.string.choose_album).setItems(names, (dialog, which) -> {
+            JSONObject album = albums.optJSONObject(which);
+            showNativeCredentials(album.optString("slug"), staged);
+        }).setNegativeButton(R.string.cancel, (dialog, which) -> deleteStaged(staged)).setOnCancelListener(
+            dialog -> deleteStaged(staged)).show();
+    }
+
+    private void showNativeCredentials(String album, List<NativeQueue.StagedFile> staged) {
+        LinearLayout form = new LinearLayout(this);
+        form.setOrientation(LinearLayout.VERTICAL);
+        form.setPadding(dp(24), dp(8), dp(24), 0);
+        EditText guest = new EditText(this);
+        guest.setHint(R.string.optional_name);
+        guest.setSingleLine(true);
+        EditText password = new EditText(this);
+        password.setHint(R.string.album_password);
+        password.setSingleLine(true);
+        password.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        form.addView(guest); form.addView(password);
+        AlertDialog dialog = new AlertDialog.Builder(this).setTitle(R.string.queue_confirm)
+            .setView(form).setPositiveButton(R.string.queue_action, null)
+            .setNegativeButton(R.string.cancel, (d, which) -> deleteStaged(staged))
+            .setOnCancelListener(d -> deleteStaged(staged)).create();
+        dialog.setOnShowListener(ignored -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(view -> {
+            if (password.getText().length() == 0) {
+                password.setError(getString(R.string.password_required)); return;
+            }
+            try {
+                new NativeQueue(this).enqueue(server.toString().replaceAll("/$", ""), album,
+                    password.getText().toString(), guest.getText().toString().trim(), staged);
+                Toast.makeText(this, getResources().getQuantityString(
+                    R.plurals.queue_added, staged.size(), staged.size()), Toast.LENGTH_LONG).show();
+                dialog.dismiss();
+            } catch (Exception error) {
+                deleteStaged(staged);
+                Toast.makeText(this, R.string.queue_save_failed, Toast.LENGTH_LONG).show();
+            }
+        }));
+        dialog.show();
+    }
+
+    private void deleteStaged(List<NativeQueue.StagedFile> staged) {
+        for (NativeQueue.StagedFile file : staged) file.file.delete();
+    }
+
+    private void showQueue() {
+        NativeQueue queue = new NativeQueue(this);
+        int waiting = queue.count("queued") + queue.count("uploading");
+        int failed = queue.count("failed");
+        String message = getString(R.string.queue_status, waiting, failed);
+        AlertDialog.Builder dialog = new AlertDialog.Builder(this).setTitle(R.string.queue_title)
+            .setMessage(message).setNegativeButton(R.string.close, null);
+        if (failed > 0) dialog.setPositiveButton(R.string.queue_retry, (d, which) -> queue.retryFailed());
+        dialog.show();
     }
 
     private void showSharedAlbumPicker() {
@@ -354,18 +462,18 @@ public class MainActivity extends Activity {
                     Object decoded = new JSONTokener(result).nextValue();
                     JSONArray albums = new JSONArray(String.valueOf(decoded));
                     if (albums.length() == 0) {
-                        Toast.makeText(this, "Kein Album gefunden. Öffne ein Album und tippe Fotos auswählen.", Toast.LENGTH_LONG).show();
+                        Toast.makeText(this, R.string.no_album, Toast.LENGTH_LONG).show();
                         return;
                     }
                     String[] names = new String[albums.length()];
                     for (int index = 0; index < albums.length(); index++) names[index] = albums.getJSONObject(index).getString("t");
-                    new AlertDialog.Builder(this).setTitle("Zielalbum auswählen").setItems(names, (dialog, which) -> {
+                    new AlertDialog.Builder(this).setTitle(R.string.choose_album).setItems(names, (dialog, which) -> {
                         String path = albums.optJSONObject(which).optString("u", "/");
                         browser.loadUrl(server.buildUpon().path(path).build().toString());
-                        Toast.makeText(this, "Falls nötig anmelden, dann Fotos auswählen antippen.", Toast.LENGTH_LONG).show();
-                    }).setNegativeButton("Abbrechen", null).show();
+                        Toast.makeText(this, R.string.web_upload_hint, Toast.LENGTH_LONG).show();
+                    }).setNegativeButton(R.string.cancel, null).show();
                 } catch (Exception error) {
-                    Toast.makeText(this, "Albumwahl konnte nicht geladen werden.", Toast.LENGTH_LONG).show();
+                    Toast.makeText(this, R.string.album_picker_failed, Toast.LENGTH_LONG).show();
                 }
             });
     }
@@ -378,24 +486,25 @@ public class MainActivity extends Activity {
         panel.setBackgroundColor(Color.rgb(248, 250, 249));
         panel.setVisibility(View.GONE);
         TextView title = new TextView(this);
-        title.setText("Server nicht erreichbar");
+        title.setText(R.string.offline_title);
+        ViewCompat.setAccessibilityHeading(title, true);
         title.setTextSize(24);
         title.setTextColor(Color.rgb(23, 60, 52));
         title.setGravity(Gravity.CENTER);
         panel.addView(title);
         TextView message = new TextView(this);
-        message.setText("Prüfe deine Internetverbindung oder die Serveradresse.");
+        message.setText(R.string.offline_message);
         message.setTextSize(16);
         message.setGravity(Gravity.CENTER);
         message.setPadding(0, 20, 0, 24);
         panel.addView(message);
         Button retry = new Button(this);
-        retry.setText("Erneut versuchen");
+        retry.setText(R.string.retry);
         retry.setAllCaps(false);
         retry.setOnClickListener(view -> browser.reload());
         panel.addView(retry);
         Button change = new Button(this);
-        change.setText("Serveradresse ändern");
+        change.setText(R.string.change_server);
         change.setAllCaps(false);
         change.setOnClickListener(view -> editSettings());
         panel.addView(change);
@@ -421,12 +530,12 @@ public class MainActivity extends Activity {
             || candidate.getHost() == null || candidate.getUserInfo() != null
             || (candidate.getPath() != null && !candidate.getPath().isEmpty() && !candidate.getPath().equals("/"))
             || candidate.getQuery() != null || candidate.getFragment() != null) {
-            Toast.makeText(this, "Bitte eine vollständige Serveradresse eingeben.", Toast.LENGTH_LONG).show();
+            Toast.makeText(this, R.string.invalid_server, Toast.LENGTH_LONG).show();
             editSettings();
             return;
         }
         if ("http".equalsIgnoreCase(candidate.getScheme()) && !HostPolicy.isPrivateHttpHost(candidate.getHost())) {
-            Toast.makeText(this, "HTTP ist nur für lokale oder Tailscale-Adressen erlaubt.", Toast.LENGTH_LONG).show();
+            Toast.makeText(this, R.string.http_local_only, Toast.LENGTH_LONG).show();
             editSettings();
             return;
         }

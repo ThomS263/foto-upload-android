@@ -1,0 +1,4 @@
+Native Offline-Warteschlange für geteilte Fotos und Videos
+Hintergrund-Upload mit automatischer Fortsetzung bei Verbindung
+Deutsch und Englisch vollständig überarbeitet
+TalkBack-Beschriftungen und neue Warteschlangen-Navigation

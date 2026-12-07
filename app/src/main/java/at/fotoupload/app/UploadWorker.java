@@ -4,6 +4,7 @@ import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
+import android.content.pm.ServiceInfo;
 import android.content.ContentValues;
 import android.content.Context;
 import android.content.Intent;
@@ -152,7 +153,7 @@ public class UploadWorker extends Worker {
             .setSmallIcon(android.R.drawable.stat_sys_upload).setContentTitle(
                 getApplicationContext().getString(R.string.queue_notification_title))
             .setContentText(text).setContentIntent(pending).setOngoing(true).build();
-        return new ForegroundInfo(NOTICE, notification);
+        return new ForegroundInfo(NOTICE, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC);
     }
 
     private void notifyFinished(int completed, int failed) {

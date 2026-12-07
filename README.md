@@ -4,7 +4,7 @@
 
 Android-App für einen selbst betriebenen Foto-Upload-Server. Beim ersten Start die eigene Serveradresse eingeben. Alben, Upload, Galerie und Verwaltung werden vom eigenen Server geladen.
 
-Aktuelle Version: **1.12.0** (`versionCode 17`).
+Aktuelle Version: **1.12.1** (`versionCode 18`).
 
 **[Aktuelle APK herunterladen](https://github.com/ThomS263/foto-upload-android/releases/latest/download/foto-upload-android.apk)** · [Foto-Upload-Server und CasaOS-Installation](https://github.com/ThomS263/foto-upload)
 

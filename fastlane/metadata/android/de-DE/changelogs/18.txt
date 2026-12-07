@@ -1,0 +1,2 @@
+Behebt den nativen Hintergrund-Upload auf Android 14 und neuer
+Der WorkManager-Dienst verwendet jetzt korrekt den Typ „Datensynchronisierung“

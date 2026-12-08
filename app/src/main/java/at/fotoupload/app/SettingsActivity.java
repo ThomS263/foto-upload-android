@@ -8,6 +8,7 @@ import android.os.Bundle;
 import android.text.InputType;
 import android.view.ViewGroup;
 import android.widget.Button;
+import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -32,6 +33,10 @@ public class SettingsActivity extends Activity {
     private EditText address;
     private EditText profileName;
     private Spinner history;
+    private EditText statusToken;
+    private CheckBox wifiVideos;
+    private CheckBox wifiUploads;
+    private CheckBox chargingUploads;
     private final ArrayList<String> profileUrls = new ArrayList<>();
 
     @Override public void onCreate(Bundle state) {
@@ -77,6 +82,24 @@ public class SettingsActivity extends Activity {
             15, Color.rgb(80, 94, 90));
         help.setPadding(0, dp(12), 0, dp(24));
         page.addView(help);
+
+        statusToken = new EditText(this);
+        statusToken.setSingleLine(true);
+        statusToken.setHint(R.string.status_token_hint);
+        statusToken.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        try {
+            String encrypted = getSharedPreferences(MainActivity.PREFERENCES, MODE_PRIVATE)
+                .getString("status_token", "");
+            statusToken.setText(encrypted.isEmpty() ? "" : CredentialCipher.decrypt(encrypted));
+        } catch (Exception ignored) {
+            statusToken.setText("");
+        }
+        page.addView(statusToken);
+
+        wifiVideos = option(R.string.wifi_videos, "videos_wifi_only");
+        wifiUploads = option(R.string.wifi_uploads, "uploads_wifi_only");
+        chargingUploads = option(R.string.charging_uploads, "uploads_charging_only");
+        page.addView(wifiVideos); page.addView(wifiUploads); page.addView(chargingUploads);
 
         history = new Spinner(this);
         refreshHistory();
@@ -147,6 +170,15 @@ public class SettingsActivity extends Activity {
         return view;
     }
 
+    private CheckBox option(int label, String key) {
+        CheckBox value = new CheckBox(this);
+        value.setText(label);
+        value.setChecked(getSharedPreferences(MainActivity.PREFERENCES, MODE_PRIVATE)
+            .getBoolean(key, false));
+        value.setPadding(0, dp(4), 0, dp(4));
+        return value;
+    }
+
     private int dp(int value) {
         return Math.round(value * getResources().getDisplayMetrics().density);
     }
@@ -172,9 +204,21 @@ public class SettingsActivity extends Activity {
     }
 
     private void saveUri(Uri uri) {
+        String encryptedToken;
+        try {
+            String token = statusToken.getText().toString().trim();
+            encryptedToken = token.isEmpty() ? "" : CredentialCipher.encrypt(token);
+        } catch (Exception error) {
+            Toast.makeText(this, R.string.queue_save_failed, Toast.LENGTH_LONG).show();
+            return;
+        }
         getSharedPreferences(MainActivity.PREFERENCES, MODE_PRIVATE).edit()
             .putString(MainActivity.SERVER_KEY, uri.toString())
-            .putString("profile:" + uri, profileName.getText().toString().trim()).apply();
+            .putString("profile:" + uri, profileName.getText().toString().trim())
+            .putString("status_token", encryptedToken)
+            .putBoolean("videos_wifi_only", wifiVideos.isChecked())
+            .putBoolean("uploads_wifi_only", wifiUploads.isChecked())
+            .putBoolean("uploads_charging_only", chargingUploads.isChecked()).apply();
         Set<String> servers = new LinkedHashSet<>(getSharedPreferences(MainActivity.PREFERENCES, MODE_PRIVATE)
             .getStringSet("servers", new LinkedHashSet<>()));
         servers.add(uri.toString());
@@ -260,11 +304,13 @@ public class SettingsActivity extends Activity {
             String details = getString(R.string.server_unreachable);
             HttpURLConnection connection = null;
             try {
-                URL health = new URL(uri.toString().replaceAll("/$", "") + "/health?ready=1");
+                URL health = new URL(uri.toString().replaceAll("/$", "") + "/health");
                 connection = (HttpURLConnection) health.openConnection();
                 connection.setConnectTimeout(5000);
                 connection.setReadTimeout(5000);
                 connection.setInstanceFollowRedirects(false);
+                String token = statusToken.getText().toString().trim();
+                if (!token.isEmpty()) connection.setRequestProperty("Authorization", "Bearer " + token);
                 okay = connection.getResponseCode() == 200;
                 if (okay) {
                     StringBuilder body = new StringBuilder();
@@ -276,6 +322,15 @@ public class SettingsActivity extends Activity {
                     String version = status.optString("version", getString(R.string.unknown));
                     details = getString(R.string.connection_details, version,
                         getString("https".equalsIgnoreCase(uri.getScheme()) ? R.string.https_protected : R.string.http_lan));
+                    if (status.has("storage")) {
+                        long free = status.getJSONObject("storage").optLong("free", 0);
+                        JSONObject cloud = status.optJSONObject("cloud");
+                        long backup = cloud == null ? 0 : cloud.optLong("success", 0);
+                        details += "\n" + getString(R.string.server_status_details,
+                            free / (1024d * 1024d * 1024d), backup > 0
+                                ? java.text.DateFormat.getDateTimeInstance().format(new java.util.Date(backup * 1000))
+                                : getString(R.string.no_backup));
+                    }
                 }
             } catch (Exception error) {
                 okay = false;

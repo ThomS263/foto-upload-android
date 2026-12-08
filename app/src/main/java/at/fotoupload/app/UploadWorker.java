@@ -38,12 +38,20 @@ public class UploadWorker extends Worker {
         while (!isStopped()) {
             Row row = next(queue);
             if (row == null) break;
+            if (row.mime.startsWith("video/") && getApplicationContext()
+                .getSharedPreferences(MainActivity.PREFERENCES, Context.MODE_PRIVATE)
+                .getBoolean("videos_wifi_only", false)
+                && getApplicationContext().getSystemService(android.net.ConnectivityManager.class)
+                    .isActiveNetworkMetered()) {
+                setState(queue, row.id, "queued", getApplicationContext().getString(R.string.queue_waiting_wifi));
+                return Result.retry();
+            }
             setState(queue, row.id, "uploading", "");
             try {
                 String cookie = authenticate(row);
                 upload(row, cookie);
-                new File(row.path).delete();
                 queue.getWritableDatabase().delete("uploads", "id=?", new String[]{Long.toString(row.id)});
+                if (queue.references(row.path) == 0) new File(row.path).delete();
                 completed++;
                 setForegroundAsync(foreground(getApplicationContext().getString(
                     R.string.queue_upload_progress, completed)));
@@ -62,7 +70,8 @@ public class UploadWorker extends Worker {
 
     private Row next(NativeQueue queue) {
         try (Cursor cursor = queue.getReadableDatabase().rawQuery(
-            "SELECT id,server,album,secret,guest,path,name,mime FROM uploads WHERE state='queued' ORDER BY id LIMIT 1",
+            "SELECT id,server,album,secret,guest,path,name,mime FROM uploads WHERE state='queued' " +
+                "ORDER BY priority DESC,id LIMIT 1",
             null)) {
             if (!cursor.moveToFirst()) return null;
             return new Row(cursor.getLong(0), cursor.getString(1), cursor.getString(2), cursor.getString(3),

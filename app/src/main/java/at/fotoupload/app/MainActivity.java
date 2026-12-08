@@ -74,17 +74,20 @@ public class MainActivity extends Activity {
         getWindow().setNavigationBarColor(Color.rgb(23, 60, 52));
         LinearLayout navigation = new LinearLayout(this);
         navigation.setOrientation(LinearLayout.HORIZONTAL);
-        Button home = navButton(R.string.nav_home, "⌂");
+        Button home = navButton(R.string.nav_home, "");
         home.setOnClickListener(view -> { if (server != null) browser.loadUrl(server.toString()); });
         home.setOnLongClickListener(view -> { showServerPicker(); return true; });
-        Button refresh = navButton(R.string.nav_refresh, "↻");
+        Button refresh = navButton(R.string.nav_refresh, "");
         refresh.setOnClickListener(view -> browser.reload());
-        Button settings = navButton(R.string.nav_settings, "⚙");
+        Button gallery = navButton(R.string.nav_gallery, "");
+        gallery.setOnClickListener(view -> openNativeGallery());
+        Button settings = navButton(R.string.nav_settings, "");
         settings.setOnClickListener(view -> editSettings());
-        Button queue = navButton(R.string.nav_queue, "⇧");
+        Button queue = navButton(R.string.nav_queue, "");
         queue.setOnClickListener(view -> showQueue());
         navigation.addView(home, new LinearLayout.LayoutParams(0, -1, 1));
         navigation.addView(refresh, new LinearLayout.LayoutParams(0, -1, 1));
+        navigation.addView(gallery, new LinearLayout.LayoutParams(0, -1, 1));
         navigation.addView(queue, new LinearLayout.LayoutParams(0, -1, 1));
         navigation.addView(settings, new LinearLayout.LayoutParams(0, -1, 1));
         FrameLayout content = new FrameLayout(this);
@@ -217,13 +220,22 @@ public class MainActivity extends Activity {
     private Button navButton(int labelId, String icon) {
         Button button = new Button(this);
         String label = getString(labelId);
-        button.setText(getString(R.string.nav_format, icon, label));
+        button.setText(icon.isEmpty() ? label : getString(R.string.nav_format, icon, label));
         button.setContentDescription(label);
         button.setAllCaps(false);
         button.setTextSize(10);
-        button.setLines(2);
+        button.setMaxLines(2);
         button.setPadding(0, 0, 0, 0);
         return button;
+    }
+
+    private void openNativeGallery() {
+        if (server == null) return;
+        String cookie = CookieManager.getInstance().getCookie(server.toString());
+        Intent intent = new Intent(this, GalleryActivity.class)
+            .putExtra("server", server.toString().replaceAll("/$", ""))
+            .putExtra("cookie", cookie == null ? "" : cookie);
+        startActivity(intent);
     }
 
     private void checkForUpdate() {
@@ -395,41 +407,69 @@ public class MainActivity extends Activity {
 
     private void chooseNativeAlbum(JSONArray albums, List<NativeQueue.StagedFile> staged) {
         String[] names = new String[albums.length()];
+        boolean[] selected = new boolean[albums.length()];
         for (int index = 0; index < names.length; index++) {
             names[index] = albums.optJSONObject(index).optString("title", getString(R.string.album));
         }
-        new AlertDialog.Builder(this).setTitle(R.string.choose_album).setItems(names, (dialog, which) -> {
-            JSONObject album = albums.optJSONObject(which);
-            showNativeCredentials(album.optString("slug"), staged);
-        }).setNegativeButton(R.string.cancel, (dialog, which) -> deleteStaged(staged)).setOnCancelListener(
-            dialog -> deleteStaged(staged)).show();
+        AlertDialog dialog = new AlertDialog.Builder(this).setTitle(R.string.choose_albums)
+            .setMultiChoiceItems(names, selected, (choice, which, checked) -> selected[which] = checked)
+            .setPositiveButton(R.string.ok, null)
+            .setNegativeButton(R.string.cancel, (choice, which) -> deleteStaged(staged))
+            .setOnCancelListener(choice -> deleteStaged(staged)).create();
+        dialog.setOnShowListener(ignored -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(view -> {
+            ArrayList<String> slugs = new ArrayList<>();
+            ArrayList<String> titles = new ArrayList<>();
+            for (int index = 0; index < selected.length; index++) if (selected[index]) {
+                slugs.add(albums.optJSONObject(index).optString("slug"));
+                titles.add(names[index]);
+            }
+            if (slugs.isEmpty()) {
+                Toast.makeText(this, R.string.select_album_required, Toast.LENGTH_SHORT).show();
+                return;
+            }
+            dialog.setOnCancelListener(null);
+            dialog.dismiss();
+            showNativeCredentials(slugs, titles, staged);
+        }));
+        dialog.show();
     }
 
-    private void showNativeCredentials(String album, List<NativeQueue.StagedFile> staged) {
+    private void showNativeCredentials(List<String> albums, List<String> titles,
+                                       List<NativeQueue.StagedFile> staged) {
         LinearLayout form = new LinearLayout(this);
         form.setOrientation(LinearLayout.VERTICAL);
         form.setPadding(dp(24), dp(8), dp(24), 0);
         EditText guest = new EditText(this);
         guest.setHint(R.string.optional_name);
         guest.setSingleLine(true);
-        EditText password = new EditText(this);
-        password.setHint(R.string.album_password);
-        password.setSingleLine(true);
-        password.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
-        form.addView(guest); form.addView(password);
+        form.addView(guest);
+        ArrayList<EditText> passwords = new ArrayList<>();
+        for (String title : titles) {
+            EditText password = new EditText(this);
+            password.setHint(getString(R.string.album_password) + " · " + title);
+            password.setSingleLine(true);
+            password.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+            form.addView(password);
+            passwords.add(password);
+        }
         AlertDialog dialog = new AlertDialog.Builder(this).setTitle(R.string.queue_confirm)
             .setView(form).setPositiveButton(R.string.queue_action, null)
             .setNegativeButton(R.string.cancel, (d, which) -> deleteStaged(staged))
             .setOnCancelListener(d -> deleteStaged(staged)).create();
         dialog.setOnShowListener(ignored -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(view -> {
-            if (password.getText().length() == 0) {
-                password.setError(getString(R.string.password_required)); return;
+            for (EditText password : passwords) if (password.getText().length() == 0) {
+                password.setError(getString(R.string.password_required));
+                password.requestFocus();
+                return;
             }
             try {
-                new NativeQueue(this).enqueue(server.toString().replaceAll("/$", ""), album,
-                    password.getText().toString(), guest.getText().toString().trim(), staged);
+                NativeQueue queue = new NativeQueue(this);
+                for (int index = 0; index < albums.size(); index++) queue.enqueue(
+                    server.toString().replaceAll("/$", ""), albums.get(index),
+                    passwords.get(index).getText().toString(), guest.getText().toString().trim(), staged);
                 Toast.makeText(this, getResources().getQuantityString(
-                    R.plurals.queue_added, staged.size(), staged.size()), Toast.LENGTH_LONG).show();
+                    R.plurals.queue_added, staged.size() * albums.size(), staged.size() * albums.size()),
+                    Toast.LENGTH_LONG).show();
                 dialog.dismiss();
             } catch (Exception error) {
                 deleteStaged(staged);
@@ -445,13 +485,30 @@ public class MainActivity extends Activity {
 
     private void showQueue() {
         NativeQueue queue = new NativeQueue(this);
-        int waiting = queue.count("queued") + queue.count("uploading");
-        int failed = queue.count("failed");
-        String message = getString(R.string.queue_status, waiting, failed);
-        AlertDialog.Builder dialog = new AlertDialog.Builder(this).setTitle(R.string.queue_title)
-            .setMessage(message).setNegativeButton(R.string.close, null);
-        if (failed > 0) dialog.setPositiveButton(R.string.queue_retry, (d, which) -> queue.retryFailed());
-        dialog.show();
+        List<NativeQueue.QueueItem> items = queue.items();
+        if (items.isEmpty()) {
+            new AlertDialog.Builder(this).setTitle(R.string.queue_title).setMessage(R.string.queue_empty)
+                .setPositiveButton(R.string.close, null).show();
+            return;
+        }
+        String[] labels = new String[items.size()];
+        for (int index = 0; index < items.size(); index++) {
+            NativeQueue.QueueItem item = items.get(index);
+            labels[index] = getString(R.string.queue_item, item.name, item.album, item.state,
+                item.error.isEmpty() ? "" : getString(R.string.queue_error, item.error));
+        }
+        new AlertDialog.Builder(this).setTitle(R.string.queue_title).setItems(labels, (dialog, which) -> {
+            NativeQueue.QueueItem item = items.get(which);
+            String[] actions = {getString("paused".equals(item.state) ? R.string.queue_resume : R.string.queue_pause),
+                getString(R.string.queue_first), getString(R.string.queue_remove)};
+            new AlertDialog.Builder(this).setTitle(item.name).setItems(actions, (actionDialog, action) -> {
+                if (action == 0) queue.setPaused(item.id, !"paused".equals(item.state));
+                else if (action == 1) queue.moveFirst(item.id);
+                else queue.remove(item.id);
+                showQueue();
+            }).setNegativeButton(R.string.cancel, null).show();
+        }).setPositiveButton(R.string.queue_retry, (dialog, which) -> queue.retryFailed())
+            .setNegativeButton(R.string.close, null).show();
     }
 
     private void showSharedAlbumPicker() {

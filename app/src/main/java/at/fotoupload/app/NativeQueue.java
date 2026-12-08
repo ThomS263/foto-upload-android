@@ -33,18 +33,32 @@ final class NativeQueue extends SQLiteOpenHelper {
         }
     }
 
+    static final class QueueItem {
+        final long id;
+        final String name;
+        final String album;
+        final String state;
+        final String error;
+        QueueItem(long id, String name, String album, String state, String error) {
+            this.id = id; this.name = name; this.album = album; this.state = state; this.error = error;
+        }
+    }
+
     NativeQueue(Context context) {
-        super(context, "native_uploads.db", null, 1);
+        super(context, "native_uploads.db", null, 2);
         this.context = context.getApplicationContext();
     }
 
     @Override public void onCreate(SQLiteDatabase db) {
         db.execSQL("CREATE TABLE uploads(id INTEGER PRIMARY KEY,server TEXT NOT NULL,album TEXT NOT NULL," +
             "secret TEXT NOT NULL,guest TEXT NOT NULL,path TEXT NOT NULL,name TEXT NOT NULL,mime TEXT NOT NULL," +
-            "state TEXT NOT NULL DEFAULT 'queued',created INTEGER NOT NULL,error TEXT NOT NULL DEFAULT '')");
+            "state TEXT NOT NULL DEFAULT 'queued',created INTEGER NOT NULL,error TEXT NOT NULL DEFAULT ''," +
+            "priority INTEGER NOT NULL DEFAULT 0)");
     }
 
-    @Override public void onUpgrade(SQLiteDatabase db, int oldVersion, int newVersion) { }
+    @Override public void onUpgrade(SQLiteDatabase db, int oldVersion, int newVersion) {
+        if (oldVersion < 2) db.execSQL("ALTER TABLE uploads ADD COLUMN priority INTEGER NOT NULL DEFAULT 0");
+    }
 
     List<StagedFile> stage(Uri[] uris) throws Exception {
         File directory = new File(context.getFilesDir(), "native-queue");
@@ -116,12 +130,59 @@ final class NativeQueue extends SQLiteOpenHelper {
         schedule(context);
     }
 
+    List<QueueItem> items() {
+        List<QueueItem> result = new ArrayList<>();
+        try (Cursor cursor = getReadableDatabase().rawQuery(
+            "SELECT id,name,album,state,error FROM uploads ORDER BY priority DESC,id", null)) {
+            while (cursor.moveToNext()) result.add(new QueueItem(
+                cursor.getLong(0), cursor.getString(1), cursor.getString(2), cursor.getString(3), cursor.getString(4)));
+        }
+        return result;
+    }
+
+    void setPaused(long id, boolean paused) {
+        ContentValues values = new ContentValues();
+        values.put("state", paused ? "paused" : "queued");
+        if (!paused) values.put("error", "");
+        getWritableDatabase().update("uploads", values, "id=? AND state!='uploading'", new String[]{Long.toString(id)});
+        if (!paused) schedule(context);
+    }
+
+    void moveFirst(long id) {
+        getWritableDatabase().execSQL(
+            "UPDATE uploads SET priority=(SELECT COALESCE(MAX(priority),0)+1 FROM uploads) WHERE id=?",
+            new Object[]{id});
+        schedule(context);
+    }
+
+    void remove(long id) {
+        String path = null;
+        try (Cursor cursor = getReadableDatabase().rawQuery(
+            "SELECT path FROM uploads WHERE id=? AND state!='uploading'", new String[]{Long.toString(id)})) {
+            if (cursor.moveToFirst()) path = cursor.getString(0);
+        }
+        getWritableDatabase().delete("uploads", "id=? AND state!='uploading'", new String[]{Long.toString(id)});
+        if (path != null && references(path) == 0) new File(path).delete();
+    }
+
+    int references(String path) {
+        try (Cursor cursor = getReadableDatabase().rawQuery(
+            "SELECT COUNT(*) FROM uploads WHERE path=?", new String[]{path})) {
+            return cursor.moveToFirst() ? cursor.getInt(0) : 0;
+        }
+    }
+
     void recoverInterrupted() {
         getWritableDatabase().execSQL("UPDATE uploads SET state='queued',error='' WHERE state='uploading'");
     }
 
     static void schedule(Context context) {
-        Constraints constraints = new Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build();
+        android.content.SharedPreferences preferences = context.getSharedPreferences(
+            MainActivity.PREFERENCES, Context.MODE_PRIVATE);
+        Constraints constraints = new Constraints.Builder()
+            .setRequiredNetworkType(preferences.getBoolean("uploads_wifi_only", false)
+                ? NetworkType.UNMETERED : NetworkType.CONNECTED)
+            .setRequiresCharging(preferences.getBoolean("uploads_charging_only", false)).build();
         OneTimeWorkRequest work = new OneTimeWorkRequest.Builder(UploadWorker.class)
             .setConstraints(constraints).build();
         WorkManager.getInstance(context).enqueueUniqueWork(WORK, ExistingWorkPolicy.KEEP, work);

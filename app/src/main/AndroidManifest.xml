@@ -13,6 +13,7 @@
         <provider android:name=".CameraProvider" android:authorities="at.fotoupload.app.camera"
             android:exported="false" android:grantUriPermissions="true" />
         <activity android:name=".SettingsActivity" android:exported="false" />
+        <activity android:name=".GalleryActivity" android:exported="false" />
         <service android:name=".UploadService" android:exported="false" android:foregroundServiceType="dataSync" />
         <service android:name="androidx.work.impl.foreground.SystemForegroundService"
             android:foregroundServiceType="dataSync" tools:node="merge" />

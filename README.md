@@ -4,7 +4,7 @@
 
 Android-App für einen selbst betriebenen Foto-Upload-Server. Beim ersten Start die eigene Serveradresse eingeben. Alben, Upload, Galerie und Verwaltung werden vom eigenen Server geladen.
 
-Aktuelle Version: **1.12.1** (`versionCode 18`).
+Aktuelle Version: **1.13.0** (`versionCode 19`).
 
 **[Aktuelle APK herunterladen](https://github.com/ThomS263/foto-upload-android/releases/latest/download/foto-upload-android.apk)** · [Foto-Upload-Server und CasaOS-Installation](https://github.com/ThomS263/foto-upload)
 
@@ -57,6 +57,8 @@ Ab Version 1.4 kann die Serveradresse per QR-Code übernommen werden. Mehrere be
 Ab Version 1.5 prüft die App GitHub Releases auf neue APKs. Beim Teilen zeigt sie die vorhandenen Alben in einer nativen Auswahl. Während laufender Übertragungen hält ein Android-Dienst den Upload mit einer Benachrichtigung aktiv und zeigt den genauen Fortschritt. Ein langer Druck auf **Start** wechselt direkt zwischen gespeicherten Serverprofilen. Die zuletzt geöffnete Seite bleibt bei einer Drehung oder einer Neuerstellung der Activity erhalten.
 
 Ab Version 1.12 werden über Android geteilte Medien nativ zwischengespeichert und im Hintergrund hochgeladen. Wartende Uploads überstehen App- und Geräteneustarts, Zugangsdaten sind mit Android Keystore verschlüsselt. Die vollständige Oberfläche ist auf Deutsch und Englisch verfügbar; Navigation, Dialoge und Statusmeldungen besitzen TalkBack-Beschriftungen.
+
+Ab Version 1.13 besitzt die App eine native Fotogalerie, eine einzeln verwaltbare Upload-Warteschlange und Mehrfachziele: Geteilte Dateien können gleichzeitig für mehrere Alben vorgemerkt werden. Optional gelten Uploads nur im WLAN, Videos nur im WLAN oder alle Übertragungen nur beim Laden. Mit dem schreibgeschützten Status-Token des Servers zeigt der Verbindungstest außerdem Serverversion, freien Speicher und die letzte Cloud-Sicherung an.
 
 ## Google Play vorbereiten
 

@@ -1,0 +1,1 @@
+Sicherere Prüfung lokaler und Tailscale-Serveradressen. Aktualisiertes Android-Buildsystem mit API-35-Unterstützung sowie automatische Unit-, Lint- und APK-Tests.

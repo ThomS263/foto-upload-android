@@ -1,0 +1,1 @@
+Verbesserte Verbindungsdiagnose mit Serverversion und HTTPS-Status. Serverprofile, QR-Scanner, Teilen und Hintergrundanzeige bleiben vollständig erhalten.

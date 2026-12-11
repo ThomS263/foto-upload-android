@@ -8,6 +8,7 @@ import android.os.Bundle;
 import android.text.InputType;
 import android.view.ViewGroup;
 import android.widget.Button;
+import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -15,6 +16,7 @@ import android.widget.Toast;
 import android.widget.ArrayAdapter;
 import android.widget.Spinner;
 import android.widget.ScrollView;
+import androidx.core.view.ViewCompat;
 import com.google.mlkit.vision.barcode.common.Barcode;
 import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions;
 import com.google.mlkit.vision.codescanner.GmsBarcodeScanning;
@@ -31,6 +33,10 @@ public class SettingsActivity extends Activity {
     private EditText address;
     private EditText profileName;
     private Spinner history;
+    private EditText statusToken;
+    private CheckBox wifiVideos;
+    private CheckBox wifiUploads;
+    private CheckBox chargingUploads;
     private final ArrayList<String> profileUrls = new ArrayList<>();
 
     @Override public void onCreate(Bundle state) {
@@ -48,22 +54,23 @@ public class SettingsActivity extends Activity {
             return insets;
         });
 
-        TextView title = text("⚙  Einstellungen", 26, Color.rgb(23, 60, 52));
+        TextView title = text(getString(R.string.settings_title), 26, Color.rgb(23, 60, 52));
+        ViewCompat.setAccessibilityHeading(title, true);
         title.setPadding(0, 0, 0, dp(24));
         page.addView(title);
 
-        TextView label = text("Serveradresse", 17, Color.rgb(30, 45, 41));
+        TextView label = text(getString(R.string.server_address), 17, Color.rgb(30, 45, 41));
         page.addView(label);
 
         profileName = new EditText(this);
         profileName.setSingleLine(true);
-        profileName.setHint("Name, z. B. Zuhause oder Familie");
+        profileName.setHint(R.string.profile_hint);
         page.addView(profileName, new LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         address = new EditText(this);
         address.setSingleLine(true);
-        address.setHint("https://fotos.example.org");
+        address.setHint(R.string.address_hint);
         address.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
         address.setText(getSharedPreferences(MainActivity.PREFERENCES, MODE_PRIVATE)
             .getString(MainActivity.SERVER_KEY, ""));
@@ -71,11 +78,28 @@ public class SettingsActivity extends Activity {
         page.addView(address, new LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
-        TextView help = text("Hier trägst du die Adresse deines Foto-Upload-Servers ein. "
-            + "Für den Zugriff über das Internet sollte sie mit https:// beginnen.",
+        TextView help = text(getString(R.string.settings_help),
             15, Color.rgb(80, 94, 90));
         help.setPadding(0, dp(12), 0, dp(24));
         page.addView(help);
+
+        statusToken = new EditText(this);
+        statusToken.setSingleLine(true);
+        statusToken.setHint(R.string.status_token_hint);
+        statusToken.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        try {
+            String encrypted = getSharedPreferences(MainActivity.PREFERENCES, MODE_PRIVATE)
+                .getString("status_token", "");
+            statusToken.setText(encrypted.isEmpty() ? "" : CredentialCipher.decrypt(encrypted));
+        } catch (Exception ignored) {
+            statusToken.setText("");
+        }
+        page.addView(statusToken);
+
+        wifiVideos = option(R.string.wifi_videos, "videos_wifi_only");
+        wifiUploads = option(R.string.wifi_uploads, "uploads_wifi_only");
+        chargingUploads = option(R.string.charging_uploads, "uploads_charging_only");
+        page.addView(wifiVideos); page.addView(wifiUploads); page.addView(chargingUploads);
 
         history = new Spinner(this);
         refreshHistory();
@@ -94,14 +118,14 @@ public class SettingsActivity extends Activity {
             ViewGroup.LayoutParams.MATCH_PARENT, dp(52)));
 
         Button scan = new Button(this);
-        scan.setText("QR-Code scannen");
+        scan.setText(R.string.scan_qr);
         scan.setAllCaps(false);
         scan.setOnClickListener(view -> scanServer());
         page.addView(scan, new LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, dp(52)));
 
         Button save = new Button(this);
-        save.setText("Speichern und öffnen");
+        save.setText(R.string.save_open);
         save.setAllCaps(false);
         save.setTextSize(17);
         save.setOnClickListener(view -> save());
@@ -109,7 +133,7 @@ public class SettingsActivity extends Activity {
             ViewGroup.LayoutParams.MATCH_PARENT, dp(56)));
 
         Button test = new Button(this);
-        test.setText("Verbindung testen");
+        test.setText(R.string.test_connection);
         test.setAllCaps(false);
         test.setOnClickListener(view -> testConnection(test));
         LinearLayout.LayoutParams testParams = new LinearLayout.LayoutParams(
@@ -118,13 +142,13 @@ public class SettingsActivity extends Activity {
         page.addView(test, testParams);
 
         Button remove = new Button(this);
-        remove.setText("Profil aus Liste entfernen");
+        remove.setText(R.string.remove_profile);
         remove.setAllCaps(false);
         remove.setOnClickListener(view -> removeProfile());
         page.addView(remove, testParams);
 
         Button cancel = new Button(this);
-        cancel.setText("Abbrechen");
+        cancel.setText(R.string.cancel);
         cancel.setAllCaps(false);
         cancel.setOnClickListener(view -> finish());
         LinearLayout.LayoutParams cancelParams = new LinearLayout.LayoutParams(
@@ -146,6 +170,15 @@ public class SettingsActivity extends Activity {
         return view;
     }
 
+    private CheckBox option(int label, String key) {
+        CheckBox value = new CheckBox(this);
+        value.setText(label);
+        value.setChecked(getSharedPreferences(MainActivity.PREFERENCES, MODE_PRIVATE)
+            .getBoolean(key, false));
+        value.setPadding(0, dp(4), 0, dp(4));
+        return value;
+    }
+
     private int dp(int value) {
         return Math.round(value * getResources().getDisplayMetrics().density);
     }
@@ -156,37 +189,49 @@ public class SettingsActivity extends Activity {
         if (uri == null) return;
         if ("http".equalsIgnoreCase(uri.getScheme())) {
             if (!HostPolicy.isPrivateHttpHost(uri.getHost())) {
-                new AlertDialog.Builder(this).setTitle("HTTPS erforderlich")
-                    .setMessage("Eine öffentliche Serveradresse darf nur über HTTPS verwendet werden. HTTP ist auf lokale und Tailscale-Adressen beschränkt.")
-                    .setPositiveButton("Verstanden", null).show();
+                new AlertDialog.Builder(this).setTitle(R.string.https_required)
+                    .setMessage(R.string.https_required_message)
+                    .setPositiveButton(R.string.understood, null).show();
                 return;
             }
-            new AlertDialog.Builder(this).setTitle("Ungeschützte Verbindung")
-                .setMessage("HTTP ist nur für ein vertrauenswürdiges lokales Netzwerk gedacht. Für Zugriff über das Internet muss der Server HTTPS verwenden.")
-                .setPositiveButton("Nur im LAN verwenden", (dialog, which) -> saveUri(uri))
-                .setNegativeButton("Abbrechen", null).show();
+            new AlertDialog.Builder(this).setTitle(R.string.insecure_connection)
+                .setMessage(R.string.insecure_message)
+                .setPositiveButton(R.string.lan_only, (dialog, which) -> saveUri(uri))
+                .setNegativeButton(R.string.cancel, null).show();
             return;
         }
         saveUri(uri);
     }
 
     private void saveUri(Uri uri) {
+        String encryptedToken;
+        try {
+            String token = statusToken.getText().toString().trim();
+            encryptedToken = token.isEmpty() ? "" : CredentialCipher.encrypt(token);
+        } catch (Exception error) {
+            Toast.makeText(this, R.string.queue_save_failed, Toast.LENGTH_LONG).show();
+            return;
+        }
         getSharedPreferences(MainActivity.PREFERENCES, MODE_PRIVATE).edit()
             .putString(MainActivity.SERVER_KEY, uri.toString())
-            .putString("profile:" + uri, profileName.getText().toString().trim()).apply();
+            .putString("profile:" + uri, profileName.getText().toString().trim())
+            .putString("status_token", encryptedToken)
+            .putBoolean("videos_wifi_only", wifiVideos.isChecked())
+            .putBoolean("uploads_wifi_only", wifiUploads.isChecked())
+            .putBoolean("uploads_charging_only", chargingUploads.isChecked()).apply();
         Set<String> servers = new LinkedHashSet<>(getSharedPreferences(MainActivity.PREFERENCES, MODE_PRIVATE)
             .getStringSet("servers", new LinkedHashSet<>()));
         servers.add(uri.toString());
         getSharedPreferences(MainActivity.PREFERENCES, MODE_PRIVATE).edit()
             .putStringSet("servers", servers).apply();
-        Toast.makeText(this, "Serveradresse gespeichert", Toast.LENGTH_SHORT).show();
+        Toast.makeText(this, R.string.server_saved, Toast.LENGTH_SHORT).show();
         setResult(RESULT_OK);
         finish();
     }
 
     private void refreshHistory() {
         ArrayList<String> servers = new ArrayList<>();
-        servers.add("Bisherige Server auswählen");
+        servers.add(getString(R.string.choose_previous));
         String current = getSharedPreferences(MainActivity.PREFERENCES, MODE_PRIVATE)
             .getString(MainActivity.SERVER_KEY, "");
         Set<String> known = new LinkedHashSet<>(getSharedPreferences(MainActivity.PREFERENCES, MODE_PRIVATE)
@@ -210,14 +255,14 @@ public class SettingsActivity extends Activity {
                 Uri scanned = Uri.parse(barcode.getRawValue() == null ? "" : barcode.getRawValue());
                 if (!("https".equalsIgnoreCase(scanned.getScheme()) || "http".equalsIgnoreCase(scanned.getScheme()))
                     || scanned.getHost() == null || scanned.getUserInfo() != null) {
-                    Toast.makeText(this, "Dieser QR-Code enthält keine gültige Serveradresse.", Toast.LENGTH_LONG).show();
+                    Toast.makeText(this, R.string.invalid_qr, Toast.LENGTH_LONG).show();
                     return;
                 }
                 Uri base = new Uri.Builder().scheme(scanned.getScheme()).encodedAuthority(scanned.getEncodedAuthority()).build();
                 address.setText(base.toString());
-                Toast.makeText(this, "Serveradresse aus QR-Code übernommen", Toast.LENGTH_SHORT).show();
+                Toast.makeText(this, R.string.qr_applied, Toast.LENGTH_SHORT).show();
             })
-            .addOnFailureListener(error -> Toast.makeText(this, "QR-Scanner konnte nicht gestartet werden.", Toast.LENGTH_LONG).show());
+            .addOnFailureListener(error -> Toast.makeText(this, R.string.qr_failed, Toast.LENGTH_LONG).show());
     }
 
     private void removeProfile() {
@@ -225,14 +270,14 @@ public class SettingsActivity extends Activity {
         Set<String> servers = new LinkedHashSet<>(getSharedPreferences(MainActivity.PREFERENCES, MODE_PRIVATE)
             .getStringSet("servers", new LinkedHashSet<>()));
         if (!servers.remove(value)) {
-            Toast.makeText(this, "Dieses Profil ist noch nicht gespeichert.", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, R.string.profile_not_saved, Toast.LENGTH_SHORT).show();
             return;
         }
         getSharedPreferences(MainActivity.PREFERENCES, MODE_PRIVATE).edit()
             .putStringSet("servers", servers).remove("profile:" + value).apply();
         profileName.setText("");
         refreshHistory();
-        Toast.makeText(this, "Profil aus der Liste entfernt", Toast.LENGTH_SHORT).show();
+        Toast.makeText(this, R.string.profile_removed, Toast.LENGTH_SHORT).show();
     }
 
     private Uri validAddress(String value) {
@@ -242,7 +287,7 @@ public class SettingsActivity extends Activity {
         boolean rootOnly = uri.getPath() == null || uri.getPath().isEmpty() || "/".equals(uri.getPath());
         if (!validScheme || uri.getHost() == null || uri.getUserInfo() != null || !rootOnly
             || uri.getQuery() != null || uri.getFragment() != null) {
-            address.setError("Bitte eine vollständige Adresse eingeben, z. B. https://fotos.example.org");
+            address.setError(getString(R.string.invalid_address_example));
             address.requestFocus();
             return null;
         }
@@ -253,17 +298,19 @@ public class SettingsActivity extends Activity {
         Uri uri = validAddress(address.getText().toString().trim());
         if (uri == null) return;
         button.setEnabled(false);
-        button.setText("Wird geprüft …");
+        button.setText(R.string.checking);
         new Thread(() -> {
             boolean okay = false;
-            String details = "Server nicht erreichbar";
+            String details = getString(R.string.server_unreachable);
             HttpURLConnection connection = null;
             try {
-                URL health = new URL(uri.toString().replaceAll("/$", "") + "/health?ready=1");
+                URL health = new URL(uri.toString().replaceAll("/$", "") + "/health");
                 connection = (HttpURLConnection) health.openConnection();
                 connection.setConnectTimeout(5000);
                 connection.setReadTimeout(5000);
                 connection.setInstanceFollowRedirects(false);
+                String token = statusToken.getText().toString().trim();
+                if (!token.isEmpty()) connection.setRequestProperty("Authorization", "Bearer " + token);
                 okay = connection.getResponseCode() == 200;
                 if (okay) {
                     StringBuilder body = new StringBuilder();
@@ -272,13 +319,22 @@ public class SettingsActivity extends Activity {
                         while ((line = reader.readLine()) != null && body.length() < 32768) body.append(line);
                     }
                     JSONObject status = new JSONObject(body.toString());
-                    String version = status.optString("version", "unbekannt");
-                    details = "Server erreichbar\nVersion: " + version + "\nVerbindung: "
-                        + ("https".equalsIgnoreCase(uri.getScheme()) ? "HTTPS geschützt" : "HTTP im lokalen Netzwerk");
+                    String version = status.optString("version", getString(R.string.unknown));
+                    details = getString(R.string.connection_details, version,
+                        getString("https".equalsIgnoreCase(uri.getScheme()) ? R.string.https_protected : R.string.http_lan));
+                    if (status.has("storage")) {
+                        long free = status.getJSONObject("storage").optLong("free", 0);
+                        JSONObject cloud = status.optJSONObject("cloud");
+                        long backup = cloud == null ? 0 : cloud.optLong("success", 0);
+                        details += "\n" + getString(R.string.server_status_details,
+                            free / (1024d * 1024d * 1024d), backup > 0
+                                ? java.text.DateFormat.getDateTimeInstance().format(new java.util.Date(backup * 1000))
+                                : getString(R.string.no_backup));
+                    }
                 }
             } catch (Exception error) {
                 okay = false;
-                details = "Server nicht erreichbar. Prüfe Adresse, WLAN und ob der Server läuft.";
+                details = getString(R.string.server_unreachable_detail);
             } finally {
                 if (connection != null) connection.disconnect();
             }
@@ -286,11 +342,11 @@ public class SettingsActivity extends Activity {
             String resultDetails = details;
             runOnUiThread(() -> {
                 button.setEnabled(true);
-                button.setText("Verbindung testen");
+                button.setText(R.string.test_connection);
                 new AlertDialog.Builder(this)
-                    .setTitle(result ? "Verbindung erfolgreich" : "Verbindung fehlgeschlagen")
+                    .setTitle(result ? R.string.connection_success : R.string.connection_failed)
                     .setMessage(resultDetails)
-                    .setPositiveButton("OK", null).show();
+                    .setPositiveButton(R.string.ok, null).show();
             });
         }).start();
     }
